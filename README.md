@@ -25,5 +25,19 @@
 - 加 `TMap<EToolType, UAnimMontage*>` + `PlayToolUseMontage()`,按 E 触发对应工具 Montage(锄地 / 播种 / 浇水)。
 - AnimGraph 加 `Slot 'DefaultSlot'`,Montage 与 Locomotion 解耦,无 Montage 时透传。
 - 输入层 → 视觉层 → 逻辑层职责分离:Character 协调 Montage 播放 + 委托 `InteractionComponent` 做交互,组件保持对动画无感知。
-- 新增 `UAnimNotify_ToolHit`,在 Montage 挥击峰值帧调 `Character::OnToolHitNotify` 才真正调 `TryInteract` —— 视觉和逻辑同步到帧。
+- 新增 `UAnimNotifyToolHit`,在 Montage 挥击峰值帧调 `Character::OnToolHitNotify` 才真正调 `TryInteract` —— 视觉和逻辑同步到帧。
 - `PlayToolUseMontage` 返回 bool;`None` 工具(空手收获)无 Montage 时走旧路径立即交互,避免逻辑卡死。
+
+## 2026.7.16 — 第四轮:背包系统(Inventory)
+
+**目标**:把"工具"泛化为"物品",引入 9 格热栏背包,工具 / 种子 / 产物统一走物品数据资产,替换掉之前硬编码切工具的逻辑。
+
+- **物品体系统一**:新增 `UItemDataAsset` 基类(ItemId / Category / 堆叠属性),`UToolItemDataAsset`(ToolType / HeldMesh / UseMontage)与 `UCropDataAsset` 均归入其下;新增 `EItemCategory` 分类枚举(Misc / Tool / Seed / Produce)。
+- **背包组件**:新增 `UInventoryComponent`(9 格 Slots、当前选中槽、AddItem / RemoveFromSlot / SelectSlot),配 `FInventorySlot` 槽结构与 `FDefaultLoadoutEntry` 初始配置,暴露 `OnInventoryChanged` / `OnSelectedSlotChanged` 两个委托。
+- **接口重构**:`IToolHolder` 由 `GetCurrentTool / GetCurrentSeed` 改为 `GetCurrentItem / ConsumeCurrentItem / AwardItem` 三方法;Character 侧转发给背包实现。
+- **作物数据升级**:`UCropDataAsset` 父类改为 `UItemDataAsset`,删除搬到基类的 CropId / DisplayName,新增 `ProduceItem`(收获产物)与 `UseMontage`。
+- **角色 & 地块接入**:`AFarmLifeDemoCharacter` 删除旧工具 Map / Equip 输入,改为监听背包委托刷新手持;`AFarmPlotActor` 交互按当前物品类型分发(锄头翻地 / 种子种植并消耗 / 水壶浇水 / 成熟收获入背包)。
+- **输入变更**:`1`~`9` 选背包槽,`` ` `` / `0` 清空手持;`E` 交互、`]` 推进天保持不变。
+- **数据资产**:新建 `DA_Tool_Hoe`,迁移 `DA_Crop_Carrot`(回填 ItemId / ProduceItem 等)。
+
+**已知遗留**:热栏 UI(WBP_Hotbar)尚未实现,当前靠屏幕 Debug 黄字显示;`DA_Tool_WateringCan`、`DA_Item_Carrot` 待补建。

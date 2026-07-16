@@ -7,6 +7,8 @@
 #include "UObject/ConstructorHelpers.h"
 
 #include "Crop/CropDataAsset.h"
+#include "Items/ItemDataAsset.h"
+#include "Items/ToolItemDataAsset.h"
 #include "Time/TimeSubsystem.h"
 #include "Tools/EToolType.h"
 #include "Tools/ToolHolder.h"
@@ -94,73 +96,52 @@ FText AFarmPlotActor::GetInteractText_Implementation() const
 
 void AFarmPlotActor::Interact_Implementation(AActor* Interactor)
 {
-	// 取工具
-	EToolType Tool = EToolType::None;
-	if (Interactor && Interactor->Implements<UToolHolder>())
-	{
-		Tool = IToolHolder::Execute_GetCurrentTool(Interactor);
-	}
+	if (!IsValid(Interactor)) return;
+	if (!Interactor->GetClass()->ImplementsInterface(UToolHolder::StaticClass())) return;
 
-	const EPlotState PrevState = State;
-	const bool bPrevWatered = bWatered;
-	const UCropDataAsset* PrevCrop = Crop;
+	UItemDataAsset* Item = IToolHolder::Execute_GetCurrentItem(Interactor);
+	UToolItemDataAsset* Tool = Cast<UToolItemDataAsset>(Item);
+	UCropDataAsset* SeedData = Cast<UCropDataAsset>(Item);
 
 	switch (State)
 	{
 	case EPlotState::Raw:
-		if (Tool == EToolType::Hoe)
+		// 锄头开垦:Raw → Tilled
+		if (Tool && Tool->ToolType == EToolType::Hoe)
 		{
 			State = EPlotState::Tilled;
+			UpdateVisual();
 		}
 		break;
 
 	case EPlotState::Tilled:
-		if (Tool == EToolType::Seed)
+		// 播种:Tilled → Seeded,消耗一个种子
+		if (SeedData)
 		{
-			// 从 Interactor 取选中的种子(同一接口的另一个方法)
-			UCropDataAsset* SeedToPlant = nullptr;
-			if (Interactor && Interactor->Implements<UToolHolder>())
-			{
-				SeedToPlant = IToolHolder::Execute_GetCurrentSeed(Interactor);
-			}
-			if (!SeedToPlant)
-			{
-				UE_LOG(LogFarmPlot, Log, TEXT("Plot %s: tried to plant but interactor has no CurrentSeed."), *GetName());
-				break;
-			}
-			State = EPlotState::Seeded;
-			Crop = SeedToPlant;
+			Crop = SeedData;
 			GrowthProgress = 0;
-		}
-		else if (Tool == EToolType::WateringCan)
-		{
-			bWatered = true;
+			bWatered = false;
+			State = EPlotState::Seeded;
+			IToolHolder::Execute_ConsumeCurrentItem(Interactor, 1);
+			UpdateVisual();
 		}
 		break;
 
 	case EPlotState::Seeded:
-		if (Tool == EToolType::WateringCan)
+		// 浇水:置 bWatered,跨天才推进生长
+		if (Tool && Tool->ToolType == EToolType::WateringCan)
 		{
 			bWatered = true;
+			UpdateVisual();
 		}
 		break;
 
 	case EPlotState::Mature:
-		// 任意工具收获 → Tilled,清空作物相关状态
-		State = EPlotState::Tilled;
-		Crop = nullptr;
-		GrowthProgress = 0;
-		bWatered = false;
-		UE_LOG(LogFarmPlot, Log, TEXT("Harvested plot %s"), *GetName());
+		Harvest(Interactor);
 		break;
 
 	default:
 		break;
-	}
-
-	if (State != PrevState || bWatered != bPrevWatered || Crop != PrevCrop)
-	{
-		UpdateVisual();
 	}
 }
 
@@ -241,4 +222,21 @@ void AFarmPlotActor::UpdateCropVisual()
 
 	CropMesh->SetStaticMesh(Crop->GrowthStageMeshes[Stage]);
 	CropMesh->SetVisibility(true);
+}
+
+void AFarmPlotActor::Harvest(AActor* Interactor)
+{
+	// 把产物发给交互者背包
+	if (Crop && Crop->ProduceItem && Interactor &&
+		Interactor->GetClass()->ImplementsInterface(UToolHolder::StaticClass()))
+	{
+		IToolHolder::Execute_AwardItem(Interactor, Crop->ProduceItem, 1);
+	}
+
+	// 收获后回到 Raw(需重新开垦),清空作物状态
+	State = EPlotState::Raw;
+	Crop = nullptr;
+	GrowthProgress = 0;
+	bWatered = false;
+	UpdateVisual();
 }

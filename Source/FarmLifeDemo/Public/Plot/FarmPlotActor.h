@@ -42,6 +42,8 @@ protected:
 	void UpdateVisual();
 	void UpdateSoilVisual();
 	void UpdateCropVisual();
+	
+	void Harvest(AActor* Interactor);
 
 public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Plot|Components")

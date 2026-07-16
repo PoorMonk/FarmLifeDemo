@@ -5,10 +5,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "FarmLifeDemo/FarmLifeDemoCharacter.h"
 
-void UAnimNotifyToolHit::Notify(
-	USkeletalMeshComponent* MeshComp,
-	UAnimSequenceBase* Animation,
-	const FAnimNotifyEventReference& EventReference)
+void UAnimNotifyToolHit::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
 {
 	Super::Notify(MeshComp, Animation, EventReference);
 

@@ -1,151 +1,160 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
-#include "Tools/EToolType.h"
 #include "Tools/ToolHolder.h"
 #include "FarmLifeDemoCharacter.generated.h"
 
 class USpringArmComponent;
 class UCameraComponent;
-class UInputMappingContext;
+class UInputComponent;
 class UInputAction;
-class UInteractionComponent;
-class UCropDataAsset;
+class UInputMappingContext;
 class UStaticMeshComponent;
-class UStaticMesh;
 class UAnimMontage;
+class UInteractionComponent;
+class UInventoryComponent;
+class UItemDataAsset;
 struct FInputActionValue;
 
-DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogFarmLifeDemoCharacter, Log, All);
 
-UCLASS(config=Game)
+UCLASS(config = Game)
 class AFarmLifeDemoCharacter : public ACharacter, public IToolHolder
 {
 	GENERATED_BODY()
+
+	// =========================================================================
+	// 模板自带:相机
+	// =========================================================================
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UCameraComponent> FollowCamera;
+
+	// =========================================================================
+	// 模板自带:输入
+	// =========================================================================
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputMappingContext> DefaultMappingContext;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> JumpAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> MoveAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> LookAction;
+
 public:
 	AFarmLifeDemoCharacter();
-	
-	/**
-	 * 新增：交互输入回调。
-	 */
-	void Interact();
-	
-	/** Returns CameraBoom subobject **/
-	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
-	/** Returns FollowCamera subobject **/
-	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
-	
-	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
-	void UpdateToolMesh();
-	
-	/** 播放对应 Montage,返回是否真的播了(没匹配到 Montage → false)。 */
-	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
-	bool PlayToolUseMontage();
 
-	/** 由 UAnimNotify_ToolHit 在挥击峰值帧调用,真正触发交互。 */
-	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
-	void OnToolHitNotify();
-
-protected:
-
-	/** Called for movement input */
-	void Move(const FInputActionValue& Value);
-
-	/** Called for looking input */
-	void Look(const FInputActionValue& Value);
-	
-	virtual void BeginPlay() override;
-	
-	virtual void NotifyControllerChanged() override;
-
-	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
-	
-	void SelectHoe()         { ApplyTool(EToolType::Hoe); }
-	void SelectWateringCan() { ApplyTool(EToolType::WateringCan); }
-	void SelectSeed()        { ApplyTool(EToolType::Seed); }
-	void SelectNone()        { ApplyTool(EToolType::None); }
-	void DebugAdvanceDay();
-	
-private:
-	void ApplyTool(EToolType NewTool);
-	
-public:
-	/** Camera boom positioning the camera behind the character */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera, meta = (AllowPrivateAccess = "true"))
-	USpringArmComponent* CameraBoom;
-
-	/** Follow camera */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera, meta = (AllowPrivateAccess = "true"))
-	UCameraComponent* FollowCamera;
-	
-	/** MappingContext */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
-	UInputMappingContext* DefaultMappingContext;
-
-	/** Jump Input Action */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
-	UInputAction* JumpAction;
-
-	/** Move Input Action */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
-	UInputAction* MoveAction;
-
-	/** Look Input Action */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
-	UInputAction* LookAction;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input)
-	TObjectPtr<UInputAction> InteractAction;
-	
-	// === Tools ===
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tools")
-	EToolType CurrentTool = EToolType::None;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tools")
-	TObjectPtr<UCropDataAsset> CurrentSeed = nullptr;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Tools")
-	TObjectPtr<UInputAction> SelectHoeAction;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Tools")
-	TObjectPtr<UInputAction> SelectWateringCanAction;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Tools")
-	TObjectPtr<UInputAction> SelectSeedAction;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Tools")
-	TObjectPtr<UInputAction> SelectNoneAction;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Debug")
-	TObjectPtr<UInputAction> DebugAdvanceDayAction;
-
-	// === IToolHolder ===
-	virtual EToolType GetCurrentTool_Implementation() const override { return CurrentTool; }
-	
-	virtual UCropDataAsset* GetCurrentSeed_Implementation() const override { return CurrentSeed; }
-	
-	/**
-	 * 新增：玩家交互组件。
-	 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Interaction)
+	// =========================================================================
+	// 交互(Round 1)
+	// =========================================================================
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
 	TObjectPtr<UInteractionComponent> InteractionComponent;
-	
-	// === 工具视觉 ===
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Interaction")
+	TObjectPtr<UInputAction> IA_Interact;
+
+	// =========================================================================
+	// 时间 Debug(Round 2)
+	// =========================================================================
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Time")
+	TObjectPtr<UInputAction> IA_DebugAdvanceDay;
+
+	// =========================================================================
+	// 背包(Step 5)
+	// =========================================================================
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
+	TObjectPtr<UInventoryComponent> Inventory;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot1;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot2;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot3;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot4;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot5;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot6;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot7;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot8;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot9;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_ClearSlot;
+
+	// =========================================================================
+	// 视觉:工具持握(Step 4.5)
+	// =========================================================================
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tools|Visual")
 	TObjectPtr<UStaticMeshComponent> ToolMesh;
 
-	/** 工具 → 手持 Mesh 的映射,蓝图里填表。Key 没匹配到时手部为空。 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tools|Visual")
-	TMap<EToolType, TObjectPtr<UStaticMesh>> ToolMeshMap;
+	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
+	void UpdateToolMesh();
 
-	/** 工具 → 使用动画 Montage 的映射,蓝图填表。未匹配时不播,沿用 Locomotion。 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tools|Visual")
-	TMap<EToolType, TObjectPtr<UAnimMontage>> ToolMontageMap;
+	/** 当前选中物品有 Montage 时播放并返回 true,否则 false(让调用方决定是否回退到立刻交互)。 */
+	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
+	bool PlayToolUseMontage();
 
-	
+	/** AnimNotify_ToolHit 在 Montage 峰值帧调用,落实"敲击点"交互。 */
+	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
+	void OnToolHitNotify();
+
+	// =========================================================================
+	// IToolHolder(Step 5 重写)
+	// =========================================================================
+	virtual UItemDataAsset* GetCurrentItem_Implementation() const override;
+	virtual bool ConsumeCurrentItem_Implementation(int32 Count) override;
+	virtual int32 AwardItem_Implementation(UItemDataAsset* Item, int32 Count) override;
+
+	virtual void Tick(float DeltaTime) override;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void NotifyControllerChanged() override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	// 模板自带
+	void Move(const FInputActionValue& Value);
+	void Look(const FInputActionValue& Value);
+
+	// 交互
+	void OnInteract(const FInputActionValue& Value);
+
+	// 时间 Debug
+	void OnDebugAdvanceDay(const FInputActionValue& Value);
+
+	// 背包槽位输入(Step 5)
+	void OnSelectSlot1(const FInputActionValue& Value);
+	void OnSelectSlot2(const FInputActionValue& Value);
+	void OnSelectSlot3(const FInputActionValue& Value);
+	void OnSelectSlot4(const FInputActionValue& Value);
+	void OnSelectSlot5(const FInputActionValue& Value);
+	void OnSelectSlot6(const FInputActionValue& Value);
+	void OnSelectSlot7(const FInputActionValue& Value);
+	void OnSelectSlot8(const FInputActionValue& Value);
+	void OnSelectSlot9(const FInputActionValue& Value);
+	void OnClearSlot(const FInputActionValue& Value);
+
+	// 背包 delegate 回调
+	UFUNCTION()
+	void HandleInventoryChanged();
+
+	UFUNCTION()
+	void HandleSelectedSlotChanged(int32 NewIndex);
+
+public:
+	FORCEINLINE TObjectPtr<USpringArmComponent> GetCameraBoom() const { return CameraBoom; }
+	FORCEINLINE TObjectPtr<UCameraComponent> GetFollowCamera() const { return FollowCamera; }
 };
-
