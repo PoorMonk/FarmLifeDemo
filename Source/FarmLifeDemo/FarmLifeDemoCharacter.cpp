@@ -21,6 +21,8 @@
 #include "Items/ItemDataAsset.h"
 #include "Items/ToolItemDataAsset.h"
 #include "Crop/CropDataAsset.h"
+#include "UI/HotbarWidget.h"
+#include "Blueprint/UserWidget.h"
 
 
 DEFINE_LOG_CATEGORY(LogFarmLifeDemoCharacter);
@@ -30,7 +32,7 @@ DEFINE_LOG_CATEGORY(LogFarmLifeDemoCharacter);
 // =========================================================================
 AFarmLifeDemoCharacter::AFarmLifeDemoCharacter()
 {
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;  // Segment 3 起不再需要 Tick(临时 Debug HUD 已移除)
 
 	// Capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
@@ -78,6 +80,19 @@ AFarmLifeDemoCharacter::AFarmLifeDemoCharacter()
 void AFarmLifeDemoCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 创建并挂载热栏 UI(仅本地玩家)
+	if (IsLocallyControlled() && HotbarWidgetClass)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			HotbarWidget = CreateWidget<UHotbarWidget>(PC, HotbarWidgetClass);
+			if (HotbarWidget)
+			{
+				HotbarWidget->AddToViewport();
+			}
+		}
+	}
 	// Inventory::BeginPlay 会广播初始状态,触发 HandleSelectedSlotChanged → UpdateToolMesh
 }
 
@@ -282,23 +297,4 @@ int32 AFarmLifeDemoCharacter::AwardItem_Implementation(UItemDataAsset* Item, int
 {
 	if (!Inventory) return 0;
 	return Inventory->AddItem(Item, Count);
-}
-
-// =========================================================================
-// Tick:临时屏幕 Debug HUD(Segment 3 出 WBP_Hotbar 后整段删除)
-// =========================================================================
-void AFarmLifeDemoCharacter::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-
-	if (!GEngine || !Inventory) return;
-
-	FString Msg = FString::Printf(TEXT("Selected: %d"), Inventory->SelectedSlotIndex);
-	for (int32 i = 0; i < Inventory->Slots.Num(); ++i)
-	{
-		const FInventorySlot& S = Inventory->Slots[i];
-		const FString Name = (S.Item != nullptr) ? S.Item->ItemId.ToString() : TEXT("---");
-		Msg += FString::Printf(TEXT("\n[%d] %s x %d"), i, *Name, S.Count);
-	}
-	GEngine->AddOnScreenDebugMessage(1, 0.0f, FColor::Yellow, Msg);
 }

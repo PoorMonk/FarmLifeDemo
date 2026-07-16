@@ -16,6 +16,7 @@ class UAnimMontage;
 class UInteractionComponent;
 class UInventoryComponent;
 class UItemDataAsset;
+class UHotbarWidget;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFarmLifeDemoCharacter, Log, All);
@@ -95,6 +96,16 @@ public:
 	TObjectPtr<UInputAction> IA_ClearSlot;
 
 	// =========================================================================
+	// UI:热栏(Step 5 / Segment 3)
+	// =========================================================================
+	/** 热栏 WBP 类,在蓝图里指定为 WBP_Hotbar。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UHotbarWidget> HotbarWidgetClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHotbarWidget> HotbarWidget;
+
+	// =========================================================================
 	// 视觉:工具持握(Step 4.5)
 	// =========================================================================
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tools|Visual")
@@ -117,8 +128,6 @@ public:
 	virtual UItemDataAsset* GetCurrentItem_Implementation() const override;
 	virtual bool ConsumeCurrentItem_Implementation(int32 Count) override;
 	virtual int32 AwardItem_Implementation(UItemDataAsset* Item, int32 Count) override;
-
-	virtual void Tick(float DeltaTime) override;
 
 protected:
 	virtual void BeginPlay() override;

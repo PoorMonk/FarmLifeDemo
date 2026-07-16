@@ -41,3 +41,20 @@
 - **数据资产**:新建 `DA_Tool_Hoe`,迁移 `DA_Crop_Carrot`(回填 ItemId / ProduceItem 等)。
 
 **已知遗留**:热栏 UI(WBP_Hotbar)尚未实现,当前靠屏幕 Debug 黄字显示;`DA_Tool_WateringCan`、`DA_Item_Carrot` 待补建。
+
+## 2026.7.16 — 第四轮(续):热栏 UI（Hotbar）
+
+- 新增两个 C++ UserWidget：
+    - `UHotbarSlotWidget`（单格）：`BindWidget` 绑定 `Icon`(Image) / `CountText`(TextBlock) / `SelectionBorder`(Border)；`SetSlot()` 用 `SetBrushFromTexture(Item->Icon)` 填图标、堆叠数 >1 才显示数字、空槽隐藏；`SetSelected()` 改边框色做选中高亮。
+    - `UHotbarWidget`（容器）：`NativeConstruct` 从 `GetOwningPlayerPawn()` 取 `UInventoryComponent` → 订阅 `OnInventoryChanged` / `OnSelectedSlotChanged` → 按 `SlotCount` 动态建格塞进 `SlotContainer`(HorizontalBox)→ 主动补一次全量刷新（初始广播早于 Widget 创建）；`NativeDestruct` 解绑。
+- 蓝图侧：`WBP_HotbarSlot`（SizeBox 64×64 → SelectionBorder → Overlay → Icon + CountText）；`WBP_Hotbar`（Canvas → `SlotContainer` HorizontalBox，底部居中 + Size To Content），并把 `SlotWidgetClass` 指向 `WBP_HotbarSlot`。
+- `FarmLifeDemoCharacter` 接线：`BeginPlay` 里 `CreateWidget<UHotbarWidget>` + `AddToViewport`；新增 `HotbarWidgetClass` / `HotbarWidget` 成员。
+- 清理：删除 Tick 里的临时屏幕 Debug HUD，移除 `Tick` override，`bCanEverTick = false`。
+- Build.cs：确认加入 `UMG` / `Slate` / `SlateCore` 依赖。
+- 验证通过：PIE 底部热栏正常渲染；按 1~9 选中格边框变金黄；`DefaultLoadout` 配上 Slot0=DA_Tool_Hoe 后，选槽 0 按 E 成功锄地——整条 `E → 播 Montage → AnimNotify_ToolHit → OnToolHitNotify → TryInteract` 闭环确认无误。
+
+### 已知遗留
+- `OnDebugAdvanceDay` 仍是空壳，未接 `UTimeSubsystem`（GameInstanceSubsystem，地块已订阅其 `OnNewDay(int32)`）→ **按键切天数尚未实现**，待确认其"推进一天"方法名后补一行调用。
+- 资产未建：`DA_Tool_WateringCan`、`DA_Item_Carrot`；`DefaultLoadout` 目前仅 Slot0=Hoe，建议补齐为 Slot0 锄头 / Slot1 水壶 / Slot2 萝卜种子×5。
+- §7 十步 PIE 完整验收（开地→种→浇→收→萝卜堆叠）尚未跑完。
+- 输入坑备忘：C++ 通过角色蓝图上的 `IA_*` 属性指针绑定动作，IMC 只负责"键→IA"，两处都要配；`DefaultLoadout` 为空会导致"能高亮但没物品"。
