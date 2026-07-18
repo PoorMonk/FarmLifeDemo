@@ -27,6 +27,10 @@ public:
 	/** 持有时显示在 hand_r_weapon_socket 的 Mesh。 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")
 	TObjectPtr<UStaticMesh> HeldMesh;
+	
+	/** 握持时相对 hand_r_weapon_socket 的偏移(位置/旋转/缩放),每把工具单独调。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")
+	FTransform HeldOffset;
 
 	/** 使用时播放的 Montage,空则不播。 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")

@@ -222,6 +222,7 @@ void AFarmLifeDemoCharacter::UpdateToolMesh()
 	if (Tool && Tool->HeldMesh)
 	{
 		ToolMesh->SetStaticMesh(Tool->HeldMesh);
+		ToolMesh->SetRelativeTransform(Tool->HeldOffset);
 		ToolMesh->SetVisibility(true);
 	}
 	else
