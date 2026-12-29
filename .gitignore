@@ -77,8 +77,3 @@ DerivedDataCache/*
 
 # IDE
 .idea/
-
-# UE One File Per Actor (OFPA) 生成的外部 Actor/Object 数据
-# 本项目在本地保留这些场景数据，复制或备份时须一并保留
-Content/__ExternalActors__/
-Content/__ExternalObjects__/

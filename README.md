@@ -2,7 +2,7 @@
 
 当前使用 **Unreal Engine 5.9**。用 UE 5.9 打开 `FarmLifeDemo.uproject`，默认关卡为 `/Game/Farm/Maps/L_Farm`。从 5.5 升级时，用 5.9 重新生成 Visual Studio 工程，编译 `FarmLifeDemoEditor`（Development Editor / Win64）。
 
-复制或备份项目时请保留整个 `Content` 目录。当前 Git 忽略了 `__ExternalActors__` 和 `__ExternalObjects__`，仅复制地图文件可能丢失场景中的对象。
+提交地图改动时，请一并提交 `Content/__ExternalActors__` 和 `Content/__ExternalObjects__` 中对应的场景数据。复制或备份项目时请保留整个 `Content` 目录，以免丢失农田、地形或玩家出生点等对象。
 
 ## 当前玩法与复测
 
