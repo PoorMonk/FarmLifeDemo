@@ -8,6 +8,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -22,7 +23,12 @@
 #include "Items/ToolItemDataAsset.h"
 #include "Crop/CropDataAsset.h"
 #include "UI/HotbarWidget.h"
+#include "UI/SleepPromptWidget.h"
+#include "Interaction/SleepBedActor.h"
+#include "Interaction/Interactable.h"
+#include "Time/TimeSubsystem.h"
 #include "Blueprint/UserWidget.h"
+#include "EngineUtils.h"
 
 
 DEFINE_LOG_CATEGORY(LogFarmLifeDemoCharacter);
@@ -93,6 +99,8 @@ void AFarmLifeDemoCharacter::BeginPlay()
 			}
 		}
 	}
+
+	SpawnSleepBedIfNeeded();
 	// Inventory::BeginPlay 会广播初始状态,触发 HandleSelectedSlotChanged → UpdateToolMesh
 }
 
@@ -177,6 +185,43 @@ void AFarmLifeDemoCharacter::Look(const FInputActionValue& Value)
 // =========================================================================
 void AFarmLifeDemoCharacter::OnInteract(const FInputActionValue& /*Value*/)
 {
+	// Sleeping is a direct interaction; do not play the currently held tool montage first.
+	if (InteractionComponent && Cast<ASleepBedActor>(InteractionComponent->CurrentInteractableActor))
+	{
+		InteractionComponent->TryInteract();
+		return;
+	}
+
+	// Fallback for the dynamically spawned bed: if overlap scoring has not selected it
+	// yet, a nearby bed can still be interacted with immediately.
+	ASleepBedActor* NearbyBed = nullptr;
+	float BestBedDistance = TNumericLimits<float>::Max();
+	for (TActorIterator<ASleepBedActor> It(GetWorld()); It; ++It)
+	{
+		ASleepBedActor* Bed = *It;
+		if (!IsValid(Bed))
+		{
+			continue;
+		}
+
+		const FVector ToBed = Bed->GetActorLocation() - GetActorLocation();
+		const float Distance = ToBed.Size2D();
+		const float ForwardDot = FVector::DotProduct(
+			GetActorForwardVector().GetSafeNormal2D(),
+			ToBed.GetSafeNormal2D());
+		if (Distance <= 350.0f && ForwardDot >= -0.35f && Distance < BestBedDistance)
+		{
+			NearbyBed = Bed;
+			BestBedDistance = Distance;
+		}
+	}
+
+	if (NearbyBed)
+	{
+		IInteractable::Execute_Interact(NearbyBed, this);
+		return;
+	}
+
 	// 有 Montage 就播放,等 AnimNotify_ToolHit 在峰值帧触发 TryInteract;
 	// 没 Montage(空手 / 产物 / Misc / 工具未配)直接交互。
 	if (!PlayToolUseMontage())
@@ -196,17 +241,114 @@ void AFarmLifeDemoCharacter::OnToolHitNotify()
 	}
 }
 
+void AFarmLifeDemoCharacter::OpenSleepPrompt()
+{
+	if (SleepPrompt)
+	{
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC)
+	{
+		return;
+	}
+
+	SleepPrompt = CreateWidget<USleepPromptWidget>(PC, USleepPromptWidget::StaticClass());
+	if (!SleepPrompt)
+	{
+		return;
+	}
+
+	SleepPrompt->OnConfirmed.AddDynamic(this, &AFarmLifeDemoCharacter::ConfirmSleep);
+	SleepPrompt->OnCanceled.AddDynamic(this, &AFarmLifeDemoCharacter::CancelSleep);
+	SleepPrompt->AddToViewport(100);
+
+	if (InteractionComponent)
+	{
+		InteractionComponent->SetInteractionEnabled(false);
+	}
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(SleepPrompt->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	PC->SetInputMode(InputMode);
+	PC->bShowMouseCursor = true;
+	SleepPrompt->SetKeyboardFocus();
+}
+
+void AFarmLifeDemoCharacter::ConfirmSleep()
+{
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UTimeSubsystem* Time = GI->GetSubsystem<UTimeSubsystem>())
+		{
+			Time->AdvanceDay();
+		}
+	}
+
+	CancelSleep();
+}
+
+void AFarmLifeDemoCharacter::CancelSleep()
+{
+	if (SleepPrompt)
+	{
+		SleepPrompt->OnConfirmed.RemoveDynamic(this, &AFarmLifeDemoCharacter::ConfirmSleep);
+		SleepPrompt->OnCanceled.RemoveDynamic(this, &AFarmLifeDemoCharacter::CancelSleep);
+		SleepPrompt->RemoveFromParent();
+		SleepPrompt = nullptr;
+	}
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetInputMode(FInputModeGameOnly());
+		PC->bShowMouseCursor = false;
+	}
+
+	if (InteractionComponent)
+	{
+		InteractionComponent->SetInteractionEnabled(true);
+	}
+}
+
+void AFarmLifeDemoCharacter::SpawnSleepBedIfNeeded()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	for (TActorIterator<ASleepBedActor> It(GetWorld()); It; ++It)
+	{
+		return;
+	}
+
+	const float CapsuleHalfHeight = GetCapsuleComponent()
+		? GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
+		: 96.0f;
+	const FVector BedLocation = GetActorLocation()
+		+ GetActorForwardVector() * 260.0f
+		+ FVector(0.0f, 0.0f, -CapsuleHalfHeight + 17.5f);
+
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.Owner = this;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	GetWorld()->SpawnActor<ASleepBedActor>(ASleepBedActor::StaticClass(), BedLocation, FRotator::ZeroRotator, SpawnParameters);
+}
+
 // =========================================================================
 // 时间 Debug(])
 // =========================================================================
 void AFarmLifeDemoCharacter::OnDebugAdvanceDay(const FInputActionValue& /*Value*/)
 {
-	// TODO Step 6 用真实昼夜系统替代。
-	// 按你工程里时间系统的接口替换,例如:
-	// if (UFarmTimeSubsystem* Time = GetWorld()->GetSubsystem<UFarmTimeSubsystem>())
-	// {
-	//     Time->AdvanceDay();
-	// }
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UTimeSubsystem* Time = GI->GetSubsystem<UTimeSubsystem>())
+		{
+			Time->AdvanceDay();
+		}
+	}
 }
 
 // =========================================================================

@@ -35,6 +35,7 @@
 *.xcodeproj
 *.xcworkspace
 *.sln
+*.slnx
 *.suo
 *.opensdf
 *.sdf
@@ -78,6 +79,6 @@ DerivedDataCache/*
 .idea/
 
 # UE One File Per Actor (OFPA) 生成的外部 Actor/Object 数据
-# 一般也不入库，由地图重新生成
+# 本项目在本地保留这些场景数据，复制或备份时须一并保留
 Content/__ExternalActors__/
 Content/__ExternalObjects__/

@@ -1,4 +1,19 @@
 # FarmLifeDemo
+
+当前使用 **Unreal Engine 5.9**。用 UE 5.9 打开 `FarmLifeDemo.uproject`，默认关卡为 `/Game/Farm/Maps/L_Farm`。从 5.5 升级时，用 5.9 重新生成 Visual Studio 工程，编译 `FarmLifeDemoEditor`（Development Editor / Win64）。
+
+复制或备份项目时请保留整个 `Content` 目录。当前 Git 忽略了 `__ExternalActors__` 和 `__ExternalObjects__`，仅复制地图文件可能丢失场景中的对象。
+
+## 当前玩法与复测
+
+- 在床边按 `E` 打开睡眠确认框。按 `N` 取消，日期不变。按 `Y` 确认，日期推进一天。两种操作都会关闭弹窗并恢复交互。
+- 面向空地，按 `1` 选锄头、`E` 翻地，再按 `3` 选萝卜种子、`E` 播种。初始有 5 颗种子。
+- 按 `2` 选水壶、`E` 浇水，等动作触发后睡觉或按调试键 `]` 跨天。只有浇过水的那一天才计入生长进度。累计 3 天后按 `[` 空手，再按 `E` 收获。地块会恢复为生地，第二次收获的萝卜会叠到同一格。
+
+UE 5.9 已在默认关卡复测两轮种植、漏浇和收获。要复测睡眠键盘交互，在新的 `-game` 会话中执行 `Automation RunTests FarmLifeDemo.UI.SleepPrompt`。测试会使当前会话推进一天。
+
+以下按日期保留开发记录，旧版按键和待办以本节为准。
+
 ## 2026.5.27 - 2026.5.28
 - 创建 UE 5.5 C++ 第三人称项目。
 - 搭建一个极小灰盒农场场景。

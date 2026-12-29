@@ -17,6 +17,7 @@ class UInteractionComponent;
 class UInventoryComponent;
 class UItemDataAsset;
 class UHotbarWidget;
+class USleepPromptWidget;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFarmLifeDemoCharacter, Log, All);
@@ -122,6 +123,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
 	void OnToolHitNotify();
 
+	UFUNCTION(BlueprintCallable, Category = "Sleep")
+	void OpenSleepPrompt();
+
 	// =========================================================================
 	// IToolHolder(Step 5 重写)
 	// =========================================================================
@@ -162,6 +166,17 @@ protected:
 
 	UFUNCTION()
 	void HandleSelectedSlotChanged(int32 NewIndex);
+
+	UFUNCTION()
+	void ConfirmSleep();
+
+	UFUNCTION()
+	void CancelSleep();
+
+	void SpawnSleepBedIfNeeded();
+
+	UPROPERTY(Transient)
+	TObjectPtr<USleepPromptWidget> SleepPrompt;
 
 public:
 	FORCEINLINE TObjectPtr<USpringArmComponent> GetCameraBoom() const { return CameraBoom; }
