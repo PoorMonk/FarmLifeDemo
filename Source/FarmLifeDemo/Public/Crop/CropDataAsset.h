@@ -33,4 +33,8 @@ public:
 	/** 使用(种植)时播放的 Montage,空则不播。 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
 	TObjectPtr<UAnimMontage> UseMontage;
+
+	/** Selected from the mature plant, independent of the equipped item. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	TObjectPtr<UAnimMontage> HarvestMontage;
 };

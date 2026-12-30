@@ -17,6 +17,7 @@
 #include "Animation/AnimMontage.h"
 
 #include "Interaction/InteractionComponent.h"
+#include "Plot/FarmActionComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/InventorySlot.h"
 #include "Items/ItemDataAsset.h"
@@ -61,6 +62,8 @@ AFarmLifeDemoCharacter::AFarmLifeDemoCharacter()
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
 	CameraBoom->TargetArmLength = 400.0f;
+	// Frame the action over the left shoulder so the farmer doesn't hide young crops.
+	CameraBoom->SocketOffset = FVector(0, -170, 0);
 	CameraBoom->bUsePawnControlRotation = true;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
@@ -69,6 +72,7 @@ AFarmLifeDemoCharacter::AFarmLifeDemoCharacter()
 
 	// 交互组件
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
+	FarmActions = CreateDefaultSubobject<UFarmActionComponent>(TEXT("FarmActions"));
 
 	// 工具持握
 	ToolMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ToolMesh"));
@@ -85,6 +89,17 @@ AFarmLifeDemoCharacter::AFarmLifeDemoCharacter()
 
 void AFarmLifeDemoCharacter::BeginPlay()
 {
+#if WITH_EDITOR
+	// Live Coding can leave the Blueprint pointing at a reinstancing archetype.
+	// Restore the component that drives the preview before inventory callbacks run.
+	if (!IsValid(FarmActions) || FarmActions->GetOwner() != this)
+	{
+		UE_LOG(LogFarmLifeDemoCharacter, Display, TEXT("Restoring %s.FarmActions after stale reference to %s"),
+			*GetPathName(), *GetPathNameSafe(FarmActions.Get()));
+		FarmActions = FindComponentByClass<UFarmActionComponent>();
+		checkf(FarmActions, TEXT("%s is missing its native FarmActions component"), *GetPathName());
+	}
+#endif
 	Super::BeginPlay();
 
 	// 创建并挂载热栏 UI(仅本地玩家)
@@ -101,6 +116,12 @@ void AFarmLifeDemoCharacter::BeginPlay()
 	}
 
 	SpawnSleepBedIfNeeded();
+	if (IsLocallyControlled() && Controller && FMath::IsNearlyZero(Controller->GetControlRotation().Pitch))
+	{
+		FRotator View = Controller->GetControlRotation();
+		View.Pitch = -55;
+		Controller->SetControlRotation(View);
+	}
 	// Inventory::BeginPlay 会广播初始状态,触发 HandleSelectedSlotChanged → UpdateToolMesh
 }
 
@@ -132,7 +153,14 @@ void AFarmLifeDemoCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 		EIC->BindAction(LookAction, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::Look);
 
 		// 交互 + 时间 Debug
-		if (IA_Interact)        EIC->BindAction(IA_Interact,        ETriggerEvent::Started, this, &AFarmLifeDemoCharacter::OnInteract);
+		if (IA_Interact)
+		{
+			EIC->BindAction(IA_Interact, ETriggerEvent::Started, this, &AFarmLifeDemoCharacter::OnInteract);
+			EIC->BindAction(IA_Interact, ETriggerEvent::Completed, this, &AFarmLifeDemoCharacter::ReleaseInteract);
+			EIC->BindAction(IA_Interact, ETriggerEvent::Canceled, this, &AFarmLifeDemoCharacter::ReleaseInteract);
+		}
+		PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AFarmLifeDemoCharacter::ZoomIn);
+		PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AFarmLifeDemoCharacter::ZoomOut);
 		if (IA_DebugAdvanceDay) EIC->BindAction(IA_DebugAdvanceDay, ETriggerEvent::Started, this, &AFarmLifeDemoCharacter::OnDebugAdvanceDay);
 
 		// 背包槽位 1-9 + 清空
@@ -158,7 +186,12 @@ void AFarmLifeDemoCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 // =========================================================================
 void AFarmLifeDemoCharacter::Move(const FInputActionValue& Value)
 {
-	const FVector2D MovementVector = Value.Get<FVector2D>();
+	FVector2D MovementVector = Value.Get<FVector2D>();
+	if (FarmActions->IsHolding())
+	{
+		if (FarmActions->IsWorking()) return;
+		MovementVector *= .19;
+	}
 	if (Controller == nullptr) return;
 
 	const FRotator Rotation = Controller->GetControlRotation();
@@ -185,60 +218,45 @@ void AFarmLifeDemoCharacter::Look(const FInputActionValue& Value)
 // =========================================================================
 void AFarmLifeDemoCharacter::OnInteract(const FInputActionValue& /*Value*/)
 {
-	// Sleeping is a direct interaction; do not play the currently held tool montage first.
-	if (InteractionComponent && Cast<ASleepBedActor>(InteractionComponent->CurrentInteractableActor))
+	if (SleepPrompt || !InteractionComponent->bInteractionEnabled || FarmActions->Press()) return;
+	if (InteractionComponent->HasInteractTarget())
 	{
 		InteractionComponent->TryInteract();
 		return;
 	}
-
-	// Fallback for the dynamically spawned bed: if overlap scoring has not selected it
-	// yet, a nearby bed can still be interacted with immediately.
-	ASleepBedActor* NearbyBed = nullptr;
-	float BestBedDistance = TNumericLimits<float>::Max();
+	// The dynamically spawned bed may not be in the overlap timer's first result yet.
+	ASleepBedActor* Closest = nullptr;
+	double Range = 350.0;
 	for (TActorIterator<ASleepBedActor> It(GetWorld()); It; ++It)
 	{
-		ASleepBedActor* Bed = *It;
-		if (!IsValid(Bed))
+		const FVector Delta = It->GetActorLocation() - GetActorLocation();
+		if (Delta.Size2D() <= Range && GetActorForwardVector().Dot(Delta.GetSafeNormal2D()) >= -.35)
 		{
-			continue;
-		}
-
-		const FVector ToBed = Bed->GetActorLocation() - GetActorLocation();
-		const float Distance = ToBed.Size2D();
-		const float ForwardDot = FVector::DotProduct(
-			GetActorForwardVector().GetSafeNormal2D(),
-			ToBed.GetSafeNormal2D());
-		if (Distance <= 350.0f && ForwardDot >= -0.35f && Distance < BestBedDistance)
-		{
-			NearbyBed = Bed;
-			BestBedDistance = Distance;
+			Closest = *It;
+			Range = Delta.Size2D();
 		}
 	}
+	if (Closest) IInteractable::Execute_Interact(Closest, this);
+}
 
-	if (NearbyBed)
-	{
-		IInteractable::Execute_Interact(NearbyBed, this);
-		return;
-	}
+void AFarmLifeDemoCharacter::ReleaseInteract(const FInputActionValue&)
+{
+	FarmActions->Release();
+}
 
-	// 有 Montage 就播放,等 AnimNotify_ToolHit 在峰值帧触发 TryInteract;
-	// 没 Montage(空手 / 产物 / Misc / 工具未配)直接交互。
-	if (!PlayToolUseMontage())
-	{
-		if (InteractionComponent)
-		{
-			InteractionComponent->TryInteract();
-		}
-	}
+void AFarmLifeDemoCharacter::ZoomIn()
+{
+	if (!SleepPrompt) CameraBoom->TargetArmLength = FMath::Max(260.f, CameraBoom->TargetArmLength - 50.f);
+}
+
+void AFarmLifeDemoCharacter::ZoomOut()
+{
+	if (!SleepPrompt) CameraBoom->TargetArmLength = FMath::Min(760.f, CameraBoom->TargetArmLength + 50.f);
 }
 
 void AFarmLifeDemoCharacter::OnToolHitNotify()
 {
-	if (InteractionComponent)
-	{
-		InteractionComponent->TryInteract();
-	}
+	FarmActions->Hit();
 }
 
 void AFarmLifeDemoCharacter::OpenSleepPrompt()
@@ -260,6 +278,7 @@ void AFarmLifeDemoCharacter::OpenSleepPrompt()
 		return;
 	}
 
+	FarmActions->Cancel();
 	SleepPrompt->OnConfirmed.AddDynamic(this, &AFarmLifeDemoCharacter::ConfirmSleep);
 	SleepPrompt->OnCanceled.AddDynamic(this, &AFarmLifeDemoCharacter::CancelSleep);
 	SleepPrompt->AddToViewport(100);
@@ -342,6 +361,8 @@ void AFarmLifeDemoCharacter::SpawnSleepBedIfNeeded()
 // =========================================================================
 void AFarmLifeDemoCharacter::OnDebugAdvanceDay(const FInputActionValue& /*Value*/)
 {
+	if (SleepPrompt) return;
+	FarmActions->Cancel();
 	if (UGameInstance* GI = GetGameInstance())
 	{
 		if (UTimeSubsystem* Time = GI->GetSubsystem<UTimeSubsystem>())
@@ -361,7 +382,7 @@ void AFarmLifeDemoCharacter::UpdateToolMesh()
 	UItemDataAsset* Item = Inventory ? Inventory->GetSelectedItem() : nullptr;
 	UToolItemDataAsset* Tool = Cast<UToolItemDataAsset>(Item);
 
-	if (Tool && Tool->HeldMesh)
+	if (Tool && Tool->HeldMesh && !FarmActions->IsHarvesting())
 	{
 		ToolMesh->SetStaticMesh(Tool->HeldMesh);
 		ToolMesh->SetRelativeTransform(Tool->HeldOffset);
@@ -374,28 +395,19 @@ void AFarmLifeDemoCharacter::UpdateToolMesh()
 	}
 }
 
+UAnimMontage* AFarmLifeDemoCharacter::GetToolUseMontage() const
+{
+	const UItemDataAsset* Item = Inventory ? Inventory->GetSelectedItem() : nullptr;
+	if (const auto* Tool = Cast<UToolItemDataAsset>(Item)) return Tool->UseMontage;
+	if (const auto* Crop = Cast<UCropDataAsset>(Item)) return Crop->UseMontage;
+	return nullptr;
+}
+
 bool AFarmLifeDemoCharacter::PlayToolUseMontage()
 {
-	UItemDataAsset* Item = Inventory ? Inventory->GetSelectedItem() : nullptr;
-	if (!Item) return false;
-
-	UAnimMontage* Montage = nullptr;
-	if (UToolItemDataAsset* Tool = Cast<UToolItemDataAsset>(Item))
-	{
-		Montage = Tool->UseMontage;
-	}
-	else if (UCropDataAsset* Crop = Cast<UCropDataAsset>(Item))
-	{
-		Montage = Crop->UseMontage;
-	}
-
-	if (!Montage) return false;
-
-	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
-	if (!AnimInstance) return false;
-
-	AnimInstance->Montage_Play(Montage);
-	return true;
+	UAnimMontage* Montage = GetToolUseMontage();
+	UAnimInstance* Anim = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	return Anim && Montage && Anim->Montage_Play(Montage) > 0.f;
 }
 
 // =========================================================================
@@ -419,6 +431,7 @@ void AFarmLifeDemoCharacter::HandleInventoryChanged()
 
 void AFarmLifeDemoCharacter::HandleSelectedSlotChanged(int32 /*NewIndex*/)
 {
+	FarmActions->Cancel();
 	UpdateToolMesh();
 }
 

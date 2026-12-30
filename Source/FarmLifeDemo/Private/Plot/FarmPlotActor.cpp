@@ -6,6 +6,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
+#include "Plot/FarmField.h"
 #include "Crop/CropDataAsset.h"
 #include "Items/ItemDataAsset.h"
 #include "Items/ToolItemDataAsset.h"
@@ -62,6 +63,15 @@ void AFarmPlotActor::BeginPlay()
 		}
 	}
 
+	if (const AFarmField* Field = Cast<AFarmField>(GetOwner()); Field && Field->Furrows)
+	{
+		// Grid cells are addressed by row/column. They must not compete with overlap targets.
+		PlotMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PlotMesh->SetStaticMesh(Field->Furrows);
+		PlotMesh->SetRelativeScale3D(FVector(0.95f, 0.95f, 1.f));
+		PlotMesh->SetMaterial(0, Field->Furrows->GetMaterial(0));
+		CropMesh->SetRelativeLocation(FVector(0, 0, 7));
+	}
 	if (PlotMesh)
 	{
 		DynamicMaterial = PlotMesh->CreateAndSetMaterialInstanceDynamic(0);
@@ -94,55 +104,68 @@ FText AFarmPlotActor::GetInteractText_Implementation() const
 	}
 }
 
+EPlotAction AFarmPlotActor::ActionFor(EPlotState Soil, bool bWet, const UItemDataAsset* Item)
+{
+	const UToolItemDataAsset* Tool = Cast<UToolItemDataAsset>(Item);
+	if (Soil == EPlotState::Raw && Tool && Tool->ToolType == EToolType::Hoe)
+		return EPlotAction::Till;
+	if (Soil == EPlotState::Tilled && Cast<UCropDataAsset>(Item))
+		return EPlotAction::Sow;
+	if (Soil == EPlotState::Seeded && !bWet && Tool && Tool->ToolType == EToolType::WateringCan)
+		return EPlotAction::Water;
+	if (Soil == EPlotState::Mature)
+		return EPlotAction::Harvest;
+	return EPlotAction::None;
+}
+
+bool AFarmPlotActor::CanInteract_Implementation(AActor* Interactor) const
+{
+	return IsValid(Interactor) && Interactor->Implements<UToolHolder>() &&
+		ActionFor(State, bWatered, IToolHolder::Execute_GetCurrentItem(Interactor)) != EPlotAction::None;
+}
+
 void AFarmPlotActor::Interact_Implementation(AActor* Interactor)
 {
-	if (!IsValid(Interactor)) return;
-	if (!Interactor->GetClass()->ImplementsInterface(UToolHolder::StaticClass())) return;
-
-	UItemDataAsset* Item = IToolHolder::Execute_GetCurrentItem(Interactor);
-	UToolItemDataAsset* Tool = Cast<UToolItemDataAsset>(Item);
-	UCropDataAsset* SeedData = Cast<UCropDataAsset>(Item);
-
-	switch (State)
+	if (IsValid(Interactor) && Interactor->Implements<UToolHolder>())
 	{
-	case EPlotState::Raw:
-		// 锄头开垦:Raw → Tilled
-		if (Tool && Tool->ToolType == EToolType::Hoe)
-		{
-			State = EPlotState::Tilled;
-			UpdateVisual();
-		}
-		break;
-
-	case EPlotState::Tilled:
-		// 播种:Tilled → Seeded,消耗一个种子
-		if (SeedData)
-		{
-			Crop = SeedData;
-			GrowthProgress = 0;
-			bWatered = false;
-			State = EPlotState::Seeded;
-			IToolHolder::Execute_ConsumeCurrentItem(Interactor, 1);
-			UpdateVisual();
-		}
-		break;
-
-	case EPlotState::Seeded:
-		// 浇水:置 bWatered,跨天才推进生长
-		if (Tool && Tool->ToolType == EToolType::WateringCan)
-		{
-			bWatered = true;
-			UpdateVisual();
-		}
-		break;
-
-	case EPlotState::Mature:
-		Harvest(Interactor);
-		break;
-
-	default:
-		break;
+		TryWork(Interactor, ActionFor(State, bWatered, IToolHolder::Execute_GetCurrentItem(Interactor)));
 	}
+}
+
+bool AFarmPlotActor::TryWork(AActor* Interactor, EPlotAction Expected)
+{
+	if (!IsValid(Interactor) || !Interactor->Implements<UToolHolder>()) return false;
+	UItemDataAsset* Item = IToolHolder::Execute_GetCurrentItem(Interactor);
+	if (ActionFor(State, bWatered, Item) != Expected) return false;
+
+	switch (Expected)
+	{
+	case EPlotAction::Till:
+		State = EPlotState::Tilled;
+		break;
+	case EPlotAction::Sow:
+		if (!IToolHolder::Execute_ConsumeCurrentItem(Interactor, 1)) return false;
+		Crop = CastChecked<UCropDataAsset>(Item);
+		GrowthProgress = 0;
+		bWatered = false;
+		State = EPlotState::Seeded;
+		break;
+	case EPlotAction::Water:
+		bWatered = true;
+		break;
+	case EPlotAction::Harvest:
+		if (!Crop || !Crop->ProduceItem ||
+			IToolHolder::Execute_AwardItem(Interactor, Crop->ProduceItem, 1) != 1) return false;
+		State = EPlotState::Raw;
+		Crop = nullptr;
+		GrowthProgress = 0;
+		bWatered = false;
+		break;
+	default:
+		return false;
+	}
+	UpdateVisual();
+	return true;
 }
 
 void AFarmPlotActor::HandleNewDay(int32 NewDayNumber)
@@ -175,7 +198,11 @@ void AFarmPlotActor::UpdateSoilVisual()
 	}
 
 	FLinearColor Color;
-	if (State == EPlotState::Raw)
+	if (GetOwner() && GetOwner()->IsA<AFarmField>())
+	{
+		Color = bWatered ? FLinearColor(.081f,.036f,.026f) : FLinearColor(.32f,.145f,.074f);
+	}
+	else if (State == EPlotState::Raw)
 	{
 		Color = FLinearColor(0.60f, 0.40f, 0.20f);  // 浅棕(未开垦)
 	}
@@ -183,8 +210,8 @@ void AFarmPlotActor::UpdateSoilVisual()
 	{
 		// Tilled / Seeded / Mature 共用土壤色,只看 bWatered
 		Color = bWatered
-			? FLinearColor(0.30f, 0.20f, 0.10f)     // 深棕(已浇水)
-			: FLinearColor(0.45f, 0.30f, 0.15f);    // 中棕(未浇水)
+			? FLinearColor(0.112f, 0.049f, 0.028f)     // 深棕(已浇水)
+			: FLinearColor(0.56f, 0.266f, 0.118f);    // 中棕(未浇水)
 	}
 
 	DynamicMaterial->SetVectorParameterValue(TEXT("BaseColor"), Color);
@@ -222,21 +249,4 @@ void AFarmPlotActor::UpdateCropVisual()
 
 	CropMesh->SetStaticMesh(Crop->GrowthStageMeshes[Stage]);
 	CropMesh->SetVisibility(true);
-}
-
-void AFarmPlotActor::Harvest(AActor* Interactor)
-{
-	// 把产物发给交互者背包
-	if (Crop && Crop->ProduceItem && Interactor &&
-		Interactor->GetClass()->ImplementsInterface(UToolHolder::StaticClass()))
-	{
-		IToolHolder::Execute_AwardItem(Interactor, Crop->ProduceItem, 1);
-	}
-
-	// 收获后回到 Raw(需重新开垦),清空作物状态
-	State = EPlotState::Raw;
-	Crop = nullptr;
-	GrowthProgress = 0;
-	bWatered = false;
-	UpdateVisual();
 }

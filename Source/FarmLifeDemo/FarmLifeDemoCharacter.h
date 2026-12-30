@@ -17,6 +17,7 @@ class UInteractionComponent;
 class UInventoryComponent;
 class UItemDataAsset;
 class UHotbarWidget;
+class UFarmActionComponent;
 class USleepPromptWidget;
 struct FInputActionValue;
 
@@ -59,6 +60,9 @@ public:
 	// =========================================================================
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
 	TObjectPtr<UInteractionComponent> InteractionComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
+	TObjectPtr<UFarmActionComponent> FarmActions;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Interaction")
 	TObjectPtr<UInputAction> IA_Interact;
@@ -115,7 +119,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
 	void UpdateToolMesh();
 
-	/** 当前选中物品有 Montage 时播放并返回 true,否则 false(让调用方决定是否回退到立刻交互)。 */
+	UAnimMontage* GetToolUseMontage() const;
+
+	/** Returns false when no montage is configured or playback failed. */
 	UFUNCTION(BlueprintCallable, Category = "Tools|Visual")
 	bool PlayToolUseMontage();
 
@@ -144,6 +150,9 @@ protected:
 
 	// 交互
 	void OnInteract(const FInputActionValue& Value);
+	void ReleaseInteract(const FInputActionValue& Value);
+	void ZoomIn();
+	void ZoomOut();
 
 	// 时间 Debug
 	void OnDebugAdvanceDay(const FInputActionValue& Value);

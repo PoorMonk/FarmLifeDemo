@@ -8,11 +8,14 @@
 
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UItemDataAsset;
+
+enum class EPlotAction : uint8 { None, Till, Sow, Water, Harvest };
 class UCropDataAsset;
 
 /**
  * 农田地块。
- * - 状态机:Raw → Tilled → Seeded → Mature → Tilled。
+ * - 状态机:Raw → Tilled → Seeded → Mature → Raw。
  * - 通过 IInteractable 接收玩家交互;从 Interactor 上的 IToolHolder 读工具 + 当前种子。
  * - 订阅 UTimeSubsystem::OnNewDay,跨天推进生长 + 重置 bWatered。
  * - 视觉拆为两件:
@@ -26,6 +29,8 @@ class FARMLIFEDEMO_API AFarmPlotActor : public AActor, public IInteractable
 
 public:
 	AFarmPlotActor();
+	static EPlotAction ActionFor(EPlotState Soil, bool bWet, const UItemDataAsset* Item);
+	bool TryWork(AActor* Interactor, EPlotAction Expected);
 
 protected:
 	virtual void BeginPlay() override;
@@ -34,6 +39,7 @@ protected:
 	// === IInteractable ===
 	virtual FText GetInteractText_Implementation() const override;
 	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
 
 	UFUNCTION()
 	void HandleNewDay(int32 NewDayNumber);
@@ -43,8 +49,6 @@ protected:
 	void UpdateSoilVisual();
 	void UpdateCropVisual();
 	
-	void Harvest(AActor* Interactor);
-
 public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Plot|Components")
 	TObjectPtr<USceneComponent> SceneRoot;
