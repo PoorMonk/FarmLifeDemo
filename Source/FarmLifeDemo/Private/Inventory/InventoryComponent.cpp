@@ -104,6 +104,23 @@ void UInventoryComponent::SelectSlot(int32 NewIndex)
 	OnSelectedSlotChanged.Broadcast(SelectedSlotIndex);
 }
 
+void UInventoryComponent::CycleSlot(bool bForward)
+{
+	const int32 NumSlots = Slots.Num();
+	const int32 Step = bForward ? 1 : -1;
+	int32 Index = Slots.IsValidIndex(SelectedSlotIndex) ? SelectedSlotIndex : (bForward ? -1 : NumSlots);
+	for (int32 Checked = 0; Checked < NumSlots; ++Checked)
+	{
+		Index = (Index + Step + NumSlots) % NumSlots;
+		if (!Slots[Index].IsEmpty())
+		{
+			SelectSlot(Index);
+			return;
+		}
+	}
+	SelectSlot(INDEX_NONE);
+}
+
 UItemDataAsset* UInventoryComponent::GetSelectedItem() const
 {
 	if (!Slots.IsValidIndex(SelectedSlotIndex)) return nullptr;

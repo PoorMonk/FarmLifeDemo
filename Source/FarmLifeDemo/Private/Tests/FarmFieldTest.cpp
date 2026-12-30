@@ -12,11 +12,13 @@
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "FarmLifeDemo/FarmLifeDemoCharacter.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "Inventory/InventoryComponent.h"
+#include "Items/ToolItemDataAsset.h"
 #include "Plot/FarmActionComponent.h"
 #include "Plot/FarmField.h"
 #include "Time/TimeSubsystem.h"
@@ -40,7 +42,7 @@ bool FFarmFieldTest::RunTest(const FString& Parameters)
 		IsValid(Actions) && Actions->GetOwner() == Farmer &&
 		Actions == Farmer->FindComponentByClass<UFarmActionComponent>())) return false;
 	auto* Clock = World->GetGameInstance()->GetSubsystem<UTimeSubsystem>();
-	if (!TestNotNull(TEXT("Farm clock"), Clock) || !TestEqual(TEXT("Hotbar size"), Bag->Slots.Num(), 9)) return false;
+	if (!TestNotNull(TEXT("Farm clock"), Clock) || !TestEqual(TEXT("Hotbar size"), Bag->Slots.Num(), 10)) return false;
 	auto* Seed = Cast<UCropDataAsset>(Bag->Slots[2].Item);
 	if (!TestNotNull(TEXT("Carrot seeds"), Seed) || !TestNotNull(TEXT("Produce"), Seed->ProduceItem.Get()) ||
 		!TestEqual(TEXT("Growth stages"), Seed->GrowthStageMeshes.Num(), 4)) return false;
@@ -64,6 +66,40 @@ bool FFarmFieldTest::RunTest(const FString& Parameters)
 	};
 	CheckHit(Seed->UseMontage);
 	CheckHit(Seed->HarvestMontage);
+
+	TestEqual(TEXT("Starting seed quantity"), Bag->Slots[2].Count, 5);
+	TSet<const UStaticMesh*> Meshes;
+	TSet<const UTexture2D*> Icons;
+	TSet<FName> ItemIDs;
+	auto CheckTool = [&](int32 Slot, EToolType Type)
+	{
+		const auto* Tool = Cast<UToolItemDataAsset>(Bag->Slots[Slot].Item);
+		const FString Label = FString::Printf(TEXT("Starting tool in slot %d"), Slot + 1);
+		if (!TestTrue(*Label, Tool && Tool->ToolType == Type && Tool->Category == EItemCategory::Tool &&
+			Bag->Slots[Slot].Count == 1 && !Tool->bStackable && Tool->MaxStackSize == 1)) return;
+		Bag->SelectSlot(Slot);
+		TestTrue(TEXT("Distinct equipment ID, model and icon"), !Tool->ItemId.IsNone() && Tool->HeldMesh &&
+			Tool->Icon && !ItemIDs.Contains(Tool->ItemId) && !Meshes.Contains(Tool->HeldMesh.Get()) &&
+			!Icons.Contains(Tool->Icon.Get()));
+		ItemIDs.Add(Tool->ItemId);
+		Meshes.Add(Tool->HeldMesh.Get());
+		Icons.Add(Tool->Icon.Get());
+		TestTrue(TEXT("Selected tool uses its own grip"), Farmer->ToolMesh->IsVisible() &&
+			Farmer->ToolMesh->GetStaticMesh() == Tool->HeldMesh.Get() &&
+			Farmer->ToolMesh->GetRelativeTransform().Equals(Tool->HeldOffset));
+		if (Type != EToolType::Hoe && Type != EToolType::WateringCan)
+		{
+			TestTrue(TEXT("Gathering tools cannot till, plant or water"),
+				AFarmPlotActor::ActionFor(EPlotState::Raw, false, Tool) == EPlotAction::None &&
+				AFarmPlotActor::ActionFor(EPlotState::Tilled, false, Tool) == EPlotAction::None &&
+				AFarmPlotActor::ActionFor(EPlotState::Seeded, false, Tool) == EPlotAction::None);
+		}
+	};
+	CheckTool(0, EToolType::Hoe);
+	CheckTool(1, EToolType::WateringCan);
+	CheckTool(3, EToolType::Sickle);
+	CheckTool(4, EToolType::Axe);
+	CheckTool(5, EToolType::Pickaxe);
 
 	Bag->SelectSlot(0);
 	TestTrue(TEXT("Hoe in hand"), Farmer->ToolMesh->IsVisible() && Farmer->ToolMesh->GetStaticMesh());

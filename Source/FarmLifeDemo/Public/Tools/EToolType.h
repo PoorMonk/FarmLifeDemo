@@ -5,11 +5,7 @@
 #include "CoreMinimal.h"
 #include "EToolType.generated.h"
 
-/**
- * 玩家当前持有的工具。
- * Step 5 引入背包后，此枚举会被 UItemDataAsset + EItemCategory::Tool 取代；
- * 在那之前作为 IToolHolder::GetCurrentTool 的返回值，承担"当前工具"这件事。
- */
+/** Tool identity on item assets. Append values to preserve existing Blueprint data. */
 UENUM(BlueprintType)
 enum class EToolType : uint8
 {
@@ -17,4 +13,7 @@ enum class EToolType : uint8
 	Hoe          UMETA(DisplayName = "Hoe"),
 	WateringCan  UMETA(DisplayName = "Watering Can"),
 	Seed         UMETA(DisplayName = "Seed"),
+	Sickle       UMETA(DisplayName = "Sickle"),
+	Axe          UMETA(DisplayName = "Axe"),
+	Pickaxe      UMETA(DisplayName = "Pickaxe"),
 };

@@ -19,7 +19,7 @@ public:
 	UInventoryComponent();
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory", meta = (ClampMin = "1"))
-	int32 SlotCount = 9;
+	int32 SlotCount = 10;
 
 	/** 关卡开始时按此清单填充背包(SlotIndex 必须 < SlotCount)。 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory")
@@ -48,6 +48,9 @@ public:
 	/** 选中槽位。传入 INDEX_NONE(-1)或越界值都视为清空选中。 */
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	void SelectSlot(int32 NewIndex);
+
+	/** Wrap through occupied slots. With nothing selected, start at the first or last item. */
+	void CycleSlot(bool bForward);
 
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	UItemDataAsset* GetSelectedItem() const;

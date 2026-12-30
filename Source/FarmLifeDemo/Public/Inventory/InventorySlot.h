@@ -30,7 +30,7 @@ struct FARMLIFEDEMO_API FDefaultLoadoutEntry
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0", ClampMax = "8"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0", ClampMax = "9"))
 	int32 SlotIndex = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)

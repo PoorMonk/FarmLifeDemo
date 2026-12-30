@@ -10,7 +10,7 @@
 
 ## 体验方向
 
-- **镜头跟着人走。** 保留自由转向的第三人称镜头，增加滚轮缩放。拉近能看清水流、幼苗与工具落点，拉远能看清整行田。进入农田时保持玩家选择的视角。
+- **镜头跟着人走。** 保留自由转向的第三人称镜头，切换快捷栏物品时保持镜头距离。[换槽与缩放操作](README.md#当前玩法与复测)分开处理。拉近能看清水流、幼苗与工具落点，拉远能看清整行田。进入农田时保持玩家选择的视角。
 - **用光线和声音表现一天的变化。** 清晨有微风和鸟声，傍晚有斜阳和屋内暖光。先做一个时段的样景，完整昼夜和天气留到 v0.5。雾和阴影不能盖住土地干湿差异。
 - **让收获影响下一次选择。** 玩家卖掉第一批萝卜，能在便宜快熟的种子和回报更高的慢熟作物之间做选择。先完成一块田、一间小屋和一次买卖，再扩建村庄。
 
@@ -93,9 +93,10 @@ v0.4 复验时，分别在出货后、结算后和新作物生长中途读档。
 
 | 资源 | 当前状态 | 推荐用途 |
 | --- | --- | --- |
-| [农夫与工具包](Content/3D_LOW_POLY_FarmerPack) | 来自 `Animated Farmer - 3D LOW POLY Cubic`，农夫、锄头和现有农活动画已用于试玩 | 锁定角色比例与动作节奏，暂不换骨架。已有挥锤、耙地、铲土、挤奶和推车动作可供后续试用 |
+| [农夫与工具包](Content/3D_LOW_POLY_FarmerPack) | 来自 `Animated Farmer - 3D LOW POLY Cubic`，沿用农夫和挥锄动画 | 锁定角色比例与动作节奏，暂不换骨架。已有挥锤、耙地、铲土、挤奶和推车动作可供后续试用 |
+| [开局工具与图标](Content/Farm/Tools) · [Blender 源文件](Art/Tools/Tools.blend) · [生成脚本](Art/Tools/build_tools.py) | 宽刃锄头、镰刀、斧头和镐子各有独立模型和图标。五件工具共用 `AS_FarmCarry`，各自通过 `HeldOffset` 对齐右手。开局槽位见 [README](README.md#当前玩法与复测) | 按脚本开头的命令将 FBX 和透明图标生成到 `Saved/ToolKit`。模型原点在握把，UE 材质用 `M_FieldTint` 读取顶点色。镰刀、斧头与镐子的使用动作和采集逻辑留到 v0.6 |
 | [农场道具](Content/3D_LOW_POLY_FarmerPack/Props) | 有 `SM_barrel`、椅子、斧头、耙子、铲子、`SKM_WheelBarrow` 和 `SM_Cow` | 先把桶和推车放在田边做尺度参照。牛是静态模型，暂时只能用来摆景 |
-| [水壶](Content/Farm/Mesh/WateringCan) · [作物与工具配置](Content/Farm/Data/Crops) · [热栏图标](Content/Farm/Textures) | 萝卜配置引用四个独立阶段模型，原田与样田共用。保留种子消耗、收获物与原挥锄动作，水壶使用独立的倒水动作 | 继续沿用这套作物配置验证下一种作物 |
+| [水壶](Content/Farm/Mesh/WateringCan) · [作物与工具配置](Content/Farm/Data/Crops) · [热栏图标](Content/Farm/Textures) · [水壶和种子的透明图标源文件](Art/Icons) | 萝卜配置引用四个独立阶段模型，原田与样田共用。保留种子消耗、收获物与原挥锄动作，水壶使用独立的倒水动作 | 继续沿用这套作物配置验证下一种作物 |
 | [样田素材](Content/Farm/Field) · [Blender 源文件](Art/Field/Field.blend) · [生成脚本](Art/Field/build_field.py) | Blender 5.3 制作四阶段萝卜、田垄、草地与围栏、角框、水滴。UE 回读 8 个网格、2 个材质 | 源文件分开展示模型，FBX 在摆放预览前按各自原点导出。用脚本文件头的命令可重新生成到 `Saved/FieldArt`。在 UE 里查看实际材质与干湿色 |
 
 ### Fab 素材选型

@@ -98,6 +98,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
 	TObjectPtr<UInputAction> IA_SelectSlot9;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
+	TObjectPtr<UInputAction> IA_SelectSlot10;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Inventory")
 	TObjectPtr<UInputAction> IA_ClearSlot;
 
 	// =========================================================================
@@ -158,16 +160,8 @@ protected:
 	void OnDebugAdvanceDay(const FInputActionValue& Value);
 
 	// 背包槽位输入(Step 5)
-	void OnSelectSlot1(const FInputActionValue& Value);
-	void OnSelectSlot2(const FInputActionValue& Value);
-	void OnSelectSlot3(const FInputActionValue& Value);
-	void OnSelectSlot4(const FInputActionValue& Value);
-	void OnSelectSlot5(const FInputActionValue& Value);
-	void OnSelectSlot6(const FInputActionValue& Value);
-	void OnSelectSlot7(const FInputActionValue& Value);
-	void OnSelectSlot8(const FInputActionValue& Value);
-	void OnSelectSlot9(const FInputActionValue& Value);
-	void OnClearSlot(const FInputActionValue& Value);
+	void OnScrollHotbar(FKey Key);
+	void OnSelectSlot(int32 SlotIndex);
 
 	// 背包 delegate 回调
 	UFUNCTION()

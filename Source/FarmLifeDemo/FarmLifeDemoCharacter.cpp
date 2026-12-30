@@ -12,6 +12,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Framework/Commands/InputChord.h"
 #include "InputActionValue.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -159,21 +160,30 @@ void AFarmLifeDemoCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 			EIC->BindAction(IA_Interact, ETriggerEvent::Completed, this, &AFarmLifeDemoCharacter::ReleaseInteract);
 			EIC->BindAction(IA_Interact, ETriggerEvent::Canceled, this, &AFarmLifeDemoCharacter::ReleaseInteract);
 		}
-		PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AFarmLifeDemoCharacter::ZoomIn);
-		PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AFarmLifeDemoCharacter::ZoomOut);
 		if (IA_DebugAdvanceDay) EIC->BindAction(IA_DebugAdvanceDay, ETriggerEvent::Started, this, &AFarmLifeDemoCharacter::OnDebugAdvanceDay);
 
-		// 背包槽位 1-9 + 清空
-		if (IA_SelectSlot1) EIC->BindAction(IA_SelectSlot1, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot1);
-		if (IA_SelectSlot2) EIC->BindAction(IA_SelectSlot2, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot2);
-		if (IA_SelectSlot3) EIC->BindAction(IA_SelectSlot3, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot3);
-		if (IA_SelectSlot4) EIC->BindAction(IA_SelectSlot4, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot4);
-		if (IA_SelectSlot5) EIC->BindAction(IA_SelectSlot5, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot5);
-		if (IA_SelectSlot6) EIC->BindAction(IA_SelectSlot6, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot6);
-		if (IA_SelectSlot7) EIC->BindAction(IA_SelectSlot7, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot7);
-		if (IA_SelectSlot8) EIC->BindAction(IA_SelectSlot8, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot8);
-		if (IA_SelectSlot9) EIC->BindAction(IA_SelectSlot9, ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnSelectSlot9);
-		if (IA_ClearSlot)   EIC->BindAction(IA_ClearSlot,   ETriggerEvent::Triggered, this, &AFarmLifeDemoCharacter::OnClearSlot);
+		PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AFarmLifeDemoCharacter::OnScrollHotbar);
+		PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AFarmLifeDemoCharacter::OnScrollHotbar);
+		PlayerInputComponent->BindKey(FInputChord(EKeys::MouseScrollUp, EModifierKey::Control),
+			IE_Pressed, this, &AFarmLifeDemoCharacter::ZoomIn);
+		PlayerInputComponent->BindKey(FInputChord(EKeys::MouseScrollDown, EModifierKey::Control),
+			IE_Pressed, this, &AFarmLifeDemoCharacter::ZoomOut);
+
+		const UInputAction* SlotActions[] = {
+			IA_SelectSlot1, IA_SelectSlot2, IA_SelectSlot3, IA_SelectSlot4, IA_SelectSlot5,
+			IA_SelectSlot6, IA_SelectSlot7, IA_SelectSlot8, IA_SelectSlot9, IA_SelectSlot10
+		};
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(SlotActions); ++Index)
+		{
+			if (SlotActions[Index])
+			{
+				EIC->BindAction(SlotActions[Index], ETriggerEvent::Started, this, &AFarmLifeDemoCharacter::OnSelectSlot, Index);
+			}
+		}
+		if (IA_ClearSlot)
+		{
+			EIC->BindAction(IA_ClearSlot, ETriggerEvent::Started, this, &AFarmLifeDemoCharacter::OnSelectSlot, int32(INDEX_NONE));
+		}
 	}
 	else
 	{
@@ -413,16 +423,16 @@ bool AFarmLifeDemoCharacter::PlayToolUseMontage()
 // =========================================================================
 // 背包槽位输入
 // =========================================================================
-void AFarmLifeDemoCharacter::OnSelectSlot1(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(0); }
-void AFarmLifeDemoCharacter::OnSelectSlot2(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(1); }
-void AFarmLifeDemoCharacter::OnSelectSlot3(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(2); }
-void AFarmLifeDemoCharacter::OnSelectSlot4(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(3); }
-void AFarmLifeDemoCharacter::OnSelectSlot5(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(4); }
-void AFarmLifeDemoCharacter::OnSelectSlot6(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(5); }
-void AFarmLifeDemoCharacter::OnSelectSlot7(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(6); }
-void AFarmLifeDemoCharacter::OnSelectSlot8(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(7); }
-void AFarmLifeDemoCharacter::OnSelectSlot9(const FInputActionValue&) { if (Inventory) Inventory->SelectSlot(8); }
-void AFarmLifeDemoCharacter::OnClearSlot(const FInputActionValue&)    { if (Inventory) Inventory->SelectSlot(INDEX_NONE); }
+void AFarmLifeDemoCharacter::OnScrollHotbar(FKey Key)
+{
+	if (SleepPrompt || !Inventory) return;
+	Inventory->CycleSlot(Key == EKeys::MouseScrollDown);
+}
+
+void AFarmLifeDemoCharacter::OnSelectSlot(int32 SlotIndex)
+{
+	if (!SleepPrompt && Inventory) Inventory->SelectSlot(SlotIndex);
+}
 
 void AFarmLifeDemoCharacter::HandleInventoryChanged()
 {
